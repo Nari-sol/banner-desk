@@ -156,16 +156,37 @@ def render_notification_bell(user_id: int):
                     st.divider()
 
 def render_header(current_user: dict):
-    col1, col2, col3, col4 = st.columns([5, 2, 3, 2])
+    is_guideline = (st.session_state.get("page") == "guideline")
+
+    if current_user:
+        col1, col2, col3, col4, col5 = st.columns([3.5, 2.3, 1.4, 2.8, 2.0])
+    else:
+        col1, col2, col_spacer = st.columns([3.2, 2.5, 6.3])
+
     with col1:
         st.markdown("### 🎨 バナー制作デスク")
-    
+
+    with col2:
+        if is_guideline:
+            if st.button("← 元の画面へ戻る", key="header_guideline_back_btn", type="secondary", use_container_width=True, disabled=is_busy()):
+                if current_user:
+                    prev = st.session_state.get("prev_page", "projects_list")
+                    st.session_state.page = "projects_list" if (not prev or prev == "guideline") else prev
+                else:
+                    st.session_state.page = "login"
+                st.rerun()
+        else:
+            if st.button("📖 バナー制作ガイドライン", key="header_guideline_btn", type="secondary", use_container_width=True, disabled=is_busy()):
+                st.session_state.prev_page = st.session_state.get("page", "login")
+                st.session_state.page = "guideline"
+                st.rerun()
+
     if current_user:
-        with col2:
-            render_notification_bell(current_user["id"])
         with col3:
-            st.markdown(f"👤 **{current_user['display_name']}**")
+            render_notification_bell(current_user["id"])
         with col4:
+            st.markdown(f"👤 **{current_user['display_name']}**")
+        with col5:
             if st.button("ログアウト", key="logout_btn", type="secondary", disabled=is_busy()):
                 st.session_state.current_user = None
                 st.session_state.page = "login"
