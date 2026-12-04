@@ -17,6 +17,7 @@ from views.projects_list import render_projects_list
 from views.project_create import render_project_create
 from views.project_detail import render_project_detail
 from views.settings_view import render_settings_view
+from views.guideline_view import render_guideline_view
 
 # Streamlit 基本ページ設定
 st.set_page_config(
@@ -78,7 +79,9 @@ if st.session_state.current_user:
     render_desktop_notification_prompt()
 
 # ページルーティング
-if not st.session_state.current_user:
+if st.session_state.page == "guideline":
+    render_guideline_view()
+elif not st.session_state.current_user:
     render_login_view()
 else:
     page = st.session_state.page
