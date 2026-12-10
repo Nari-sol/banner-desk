@@ -186,7 +186,12 @@ def render_project_detail(current_user: dict, project_id: int):
         return
 
     status_text, status_color = STATUS_LABELS.get(p["status"], (p["status"], "#6c757d"))
-    c_back, c_title = st.columns([2, 8])
+    if current_user["role"] != "admin":
+        c_back, c_title, c_dup = st.columns([2, 6, 2])
+    else:
+        c_back, c_title = st.columns([2, 8])
+        c_dup = None
+
     with c_back:
         if st.button("← 案件一覧へ", use_container_width=True, disabled=is_busy()):
             st.session_state.page = "projects_list"
@@ -194,6 +199,13 @@ def render_project_detail(current_user: dict, project_id: int):
             st.rerun()
     with c_title:
         st.markdown(f"### #{p['id']} {p['title']} <span style='background-color: {status_color}; color: white; padding: 4px 10px; border-radius: 4px; font-size: 14px;'>{status_text}</span>", unsafe_allow_html=True)
+    if c_dup is not None:
+        with c_dup:
+            if st.button("📋 この案件を複製", use_container_width=True, disabled=is_busy(), help="この案件の内容をコピーして新規制作依頼を作成"):
+                st.session_state.copy_from_project_id = p["id"]
+                st.session_state.pop("_applied_copy_from_id", None)
+                st.session_state.page = "project_create"
+                st.rerun()
 
     if p["status"] == "cancelled":
         with st.container(border=True):

@@ -124,6 +124,65 @@ def render_project_create(current_user: dict):
 
     form_type = "admin" if current_user["username"] == "kanri" else "sales_wellness"
 
+    # 複製元案件の読み込み（初回遷移時のみセッションへ適用）
+    copy_from_id = st.session_state.get("copy_from_project_id")
+    if copy_from_id and st.session_state.get("_applied_copy_from_id") != copy_from_id:
+        try:
+            with get_db_cursor(commit=False) as cur:
+                cur.execute(
+                    "SELECT * FROM projects WHERE id = %s AND requester_id = %s",
+                    (copy_from_id, current_user["id"])
+                )
+                src_p = cur.fetchone()
+                if src_p:
+                    cur.execute(
+                        "SELECT media_category, custom_media_name, item_name, custom_item_name, quantity FROM project_media_items WHERE project_id = %s ORDER BY id ASC",
+                        (copy_from_id,)
+                    )
+                    src_items = cur.fetchall()
+                    src_title = src_p.get("item_name") or src_p.get("title") or ""
+                    st.session_state["f_req_name"] = src_p.get("requester_person_name") or ""
+                    st.session_state["f_item_name"] = f"{src_title}（複製）" if src_title else ""
+                    st.session_state["f_product_desc"] = src_p.get("product_description") or ""
+                    st.session_state["f_selling_point"] = src_p.get("selling_point") or ""
+                    st.session_state["f_customer_benefit"] = src_p.get("customer_benefit") or ""
+                    st.session_state["f_content_text"] = src_p.get("content_text") or ""
+                    st.session_state["f_required_elements"] = src_p.get("required_elements") or ""
+                    st.session_state["f_purpose_problem"] = src_p.get("purpose_and_problem") or ""
+                    st.session_state["f_design_taste"] = src_p.get("design_taste") or ""
+                    if src_p.get("production_policy") in PRODUCTION_POLICIES:
+                        st.session_state["f_production_policy"] = src_p.get("production_policy")
+                    else:
+                        st.session_state.pop("f_production_policy", None)
+                    st.session_state.pop("production_policy_radio", None)
+                    st.session_state.media_items = [
+                        {
+                            "media_category": it["media_category"],
+                            "custom_media_name": it.get("custom_media_name"),
+                            "item_name": it["item_name"],
+                            "custom_item_name": it.get("custom_item_name"),
+                            "quantity": int(it["quantity"])
+                        }
+                        for it in src_items
+                    ]
+                    st.session_state.project_idempotency_key = str(uuid.uuid4())
+                    st.session_state["_applied_copy_from_id"] = copy_from_id
+                else:
+                    st.warning("複製元の案件が見つからないか、アクセス権限がありません。")
+                    st.session_state.pop("copy_from_project_id", None)
+        except Exception as e:
+            st.error(f"複製元案件の読み込みに失敗しました: {e}")
+            st.session_state.pop("copy_from_project_id", None)
+
+    if st.session_state.get("copy_from_project_id"):
+        b_col1, b_col2 = st.columns([8, 2])
+        with b_col1:
+            st.info(f"📋 **案件 #{st.session_state['copy_from_project_id']} の内容を複製して作成中**（希望納期・添付ファイル等は確認のうえ入力してください）")
+        with b_col2:
+            if st.button("複製をクリア", use_container_width=True, disabled=is_busy()):
+                clear_create_form_session()
+                st.rerun()
+
     col_d1, col_d2, col_d3 = st.columns([6, 2, 2])
     with col_d1:
         st.caption("※ ブラウザの再読み込みを行うと画面の入力内容がリセットされます。「下書き保存」をご活用ください。")
@@ -280,6 +339,7 @@ def render_project_create(current_user: dict):
     col_s1, col_s2 = st.columns([7, 3])
     with col_s1:
         if st.button("キャンセル（一覧へ戻る）", disabled=is_busy()):
+            clear_create_form_session()
             st.session_state.page = "projects_list"
             st.rerun()
             
@@ -444,12 +504,7 @@ def execute_create_project_pending(current_user, payload, form_type):
 
         # 成功時
         delete_project_draft(current_user["id"], form_type)
-        st.session_state.project_idempotency_key = str(uuid.uuid4())
-        st.session_state.media_items = []
-        if "f_production_policy" in st.session_state:
-            del st.session_state["f_production_policy"]
-        if "production_policy_radio" in st.session_state:
-            del st.session_state["production_policy_radio"]
+        clear_create_form_session()
         clear_pending_action()
         set_flash_message("success", "制作依頼が正常に送信されました！")
         st.session_state.current_project_id = new_project_id
@@ -460,6 +515,17 @@ def execute_create_project_pending(current_user, payload, form_type):
         clear_pending_action()
         st.error(f"⚠️ 送信処理中にエラーが発生しました: {e}")
         st.info("※ 送信結果が不明な場合は、画面を更新せずそのまま再度「制作依頼を送信する」を押してください。操作IDによる二重送信防止と状態確認が自動で行われます。")
+
+def clear_create_form_session():
+    st.session_state.project_idempotency_key = str(uuid.uuid4())
+    st.session_state.media_items = []
+    for k in [
+        "f_req_name", "f_item_name", "f_product_desc", "f_selling_point",
+        "f_customer_benefit", "f_content_text", "f_required_elements",
+        "f_purpose_problem", "f_design_taste", "f_production_policy",
+        "production_policy_radio", "copy_from_project_id", "_applied_copy_from_id"
+    ]:
+        st.session_state.pop(k, None)
 
 def save_current_draft(user_id: int, form_type: str):
     draft_data = {
