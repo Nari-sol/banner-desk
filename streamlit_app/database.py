@@ -253,10 +253,19 @@ def get_signed_file_url(user: dict, project_id: int, storage_path: str, download
         st.error(f"ファイル署名URLの発行に失敗しました: {e}")
         return None
 
+MAX_UPLOAD_FILE_MB = 50
+MAX_UPLOAD_FILE_BYTES = MAX_UPLOAD_FILE_MB * 1024 * 1024
+
 def upload_attachment_file(user: dict, project_id: int, file_bytes: bytes, file_name: str, folder: str = "briefs", cur=None) -> str:
     """Private バケット `attachments` にファイルをアップロード"""
     if not can_access_project(user, project_id, cur=cur):
         raise PermissionError("ファイルアップロード権限がありません。")
+    if len(file_bytes) > MAX_UPLOAD_FILE_BYTES:
+        size_mb = len(file_bytes) / (1024 * 1024)
+        raise RuntimeError(
+            f"「{file_name}」（{size_mb:.1f}MB）は1ファイルの上限（{MAX_UPLOAD_FILE_MB}MB）を超えているためアップロードできません。"
+            "50MB以下に圧縮・軽量化するか、社内共有フォルダ等に保存してパスをご記載ください。"
+        )
     try:
         supabase = get_supabase_client()
         ext = os.path.splitext(file_name)[1]
@@ -270,6 +279,13 @@ def upload_attachment_file(user: dict, project_id: int, file_bytes: bytes, file_
         )
         return storage_path
     except Exception as e:
+        err_str = str(e)
+        if "413" in err_str or "Payload too large" in err_str or "maximum allowed size" in err_str:
+            size_mb = len(file_bytes) / (1024 * 1024)
+            raise RuntimeError(
+                f"「{file_name}」（{size_mb:.1f}MB）はサーバーの上限（{MAX_UPLOAD_FILE_MB}MB）を超えているためアップロードできません。"
+                "50MB以下に圧縮・軽量化するか、社内共有フォルダ等に保存してパスをご記載ください。"
+            )
         raise RuntimeError(f"Storageへのファイルアップロードに失敗しました: {e}")
 
 # ========================================================
