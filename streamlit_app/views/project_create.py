@@ -9,6 +9,8 @@ from database import (
     get_project_draft, 
     delete_project_draft,
     check_idempotency_status,
+    MAX_UPLOAD_FILE_MB,
+    MAX_UPLOAD_FILE_BYTES,
     PRODUCTION_POLICIES,
     PRODUCTION_POLICY_DESCRIPTIONS,
     POLICY_DESC_MAP
@@ -332,7 +334,23 @@ def render_project_create(current_user: dict):
     )
 
     design_taste = st.text_input("デザインの希望テイスト（任意）", value=st.session_state.get("f_design_taste", ""), placeholder="例: 明るく清潔感のある雰囲気、高級感")
-    uploaded_files = st.file_uploader("参考素材・指示書ファイルの添付（任意・複数可）", accept_multiple_files=True)
+    uploaded_files = st.file_uploader(
+        f"参考素材・指示書ファイルの添付（任意・複数可 / 1ファイル最大 {MAX_UPLOAD_FILE_MB}MB まで）",
+        accept_multiple_files=True,
+        help=f"1ファイルあたり {MAX_UPLOAD_FILE_MB}MB を超えるデータ（大容量の .ai や動画等）は、社内共有フォルダ等に保存して原稿欄等にパスをご記載ください。"
+    )
+    oversized_files = []
+    if uploaded_files:
+        for uf in uploaded_files:
+            if uf.size > MAX_UPLOAD_FILE_BYTES:
+                oversized_files.append((uf.name, uf.size / (1024 * 1024)))
+    if oversized_files:
+        msg_lines = [f"・**{name}**（{mb:.1f}MB）" for name, mb in oversized_files]
+        st.error(
+            f"⚠️ 以下のファイルは1ファイルの上限（{MAX_UPLOAD_FILE_MB}MB）を超えているため送信できません：\n"
+            + "\n".join(msg_lines)
+            + "\n\n50MB以下に圧縮・軽量化するか、社内共有フォルダ等に保存して上記テキスト欄にパスをご記載ください。"
+        )
 
     st.divider()
 
@@ -358,6 +376,9 @@ def render_project_create(current_user: dict):
             return
         if not production_policy:
             st.error("制作方針を選択してください（必須）。")
+            return
+        if oversized_files:
+            st.error(f"上限（{MAX_UPLOAD_FILE_MB}MB）を超えるファイルが添付されています。該当ファイルを外すか、50MB以下に軽量化してください。")
             return
 
         # 添付ファイルの展開
