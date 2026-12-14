@@ -1,4 +1,5 @@
 import os
+import html
 import streamlit as st
 import uuid
 from datetime import date, timedelta
@@ -108,6 +109,22 @@ def render_download_link(
     if was_reissued:
         st.success(f"✅ 「{original_name}」の最新ダウンロードURLを発行しました（有効期限: 1時間）")
         st.markdown(f"👉 **[{original_name} をダウンロード]({signed_url})**")
+
+def render_prewrap_text(text: str, boxed: bool = False):
+    """改行(\n)を保持し、長い行やURLも画面幅で確実に折り返して表示する"""
+    escaped = html.escape(str(text))
+    if boxed:
+        style = (
+            "white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; "
+            "background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; "
+            "padding: 10px 12px; font-size: 14px; line-height: 1.6; margin: 4px 0 8px 0;"
+        )
+    else:
+        style = (
+            "white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; "
+            "font-size: 14px; line-height: 1.6; margin: 2px 0 6px 0;"
+        )
+    st.markdown(f"<div style='{style}'>{escaped}</div>", unsafe_allow_html=True)
 
 def render_project_detail(current_user: dict, project_id: int):
     if not can_access_project(current_user, project_id):
@@ -250,14 +267,24 @@ def render_project_detail(current_user: dict, project_id: int):
 
         st.divider()
         st.markdown("#### 依頼詳細")
+        if p.get("product_description"):
+            st.markdown("**商品の特徴・詳細**:")
+            render_prewrap_text(p["product_description"])
+        if p.get("purpose_and_problem"):
+            st.markdown("**目的・課題**:")
+            render_prewrap_text(p["purpose_and_problem"])
         if p["selling_point"]:
-            st.markdown(f"**アピールポイント**: {p['selling_point']}")
+            st.markdown("**アピールポイント**:")
+            render_prewrap_text(p["selling_point"])
         if p["customer_benefit"]:
-            st.markdown(f"**顧客メリット**: {p['customer_benefit']}")
+            st.markdown("**顧客メリット**:")
+            render_prewrap_text(p["customer_benefit"])
         if p["content_text"]:
-            st.markdown(f"**掲載原稿・文言**:\n```\n{p['content_text']}\n```")
+            st.markdown("**掲載原稿・文言**:")
+            render_prewrap_text(p["content_text"], boxed=True)
         if p["required_elements"]:
-            st.markdown(f"**必須掲載要素**: {p['required_elements']}")
+            st.markdown("**必須掲載要素**:")
+            render_prewrap_text(p["required_elements"])
 
         policy = p.get("production_policy")
         if policy:
@@ -270,7 +297,8 @@ def render_project_detail(current_user: dict, project_id: int):
             st.markdown("**制作方針**: 未設定")
 
         if p["design_taste"]:
-            st.markdown(f"**希望テイスト**: {p['design_taste']}")
+            st.markdown("**希望テイスト**:")
+            render_prewrap_text(p["design_taste"])
 
         st.divider()
         st.markdown("#### 📎 依頼添付ファイル")
@@ -514,7 +542,7 @@ def render_project_detail(current_user: dict, project_id: int):
                     act_badge = f" `[{post['action_label']}]`" if post.get("action_label") else ""
                     st.markdown(f"**{post['author_name']}**{act_badge} ({format_datetime_jst(post['created_at'], '%m/%d %H:%M')})")
                     if post["content"]:
-                        st.markdown(post["content"])
+                        render_prewrap_text(post["content"])
 
                     # 添付ファイルの表示（画像プレビュー & ダウンロードリンク）
                     atts = post_attachments_map.get(post["id"], [])
