@@ -463,14 +463,15 @@ def render_project_detail(current_user: dict, project_id: int):
                         st.info(f"現在、**第{latest_v['version_number']}版（{latest_v['version_label']}）** が提出されています。")
                         if latest_v["comment"]:
                             st.caption(f"デザイナーからのコメント: {latest_v['comment']}")
-                        render_download_link(
-                            current_user=current_user,
-                            project_id=p["id"],
-                            storage_path=latest_v["file_path"],
-                            original_name=latest_v["original_name"],
-                            key=f"latest_v_{latest_v['id']}",
-                            prefix="📥 提出ファイル:"
-                        )
+                        if latest_v.get("file_path"):
+                            render_download_link(
+                                current_user=current_user,
+                                project_id=p["id"],
+                                storage_path=latest_v["file_path"],
+                                original_name=latest_v["original_name"],
+                                key=f"latest_v_{latest_v['id']}",
+                                prefix="📥 提出ファイル:"
+                            )
 
                     st.write("内容をご確認の上、「この内容で承認する（校了）」または「修正を依頼する」を選択してください。")
                     col_c1, col_c2 = st.columns(2)
@@ -584,20 +585,23 @@ def render_project_detail(current_user: dict, project_id: int):
                         st.caption(f"承認コメント: {v['approval_comment']}")
                 if v["comment"]:
                     st.caption(f"提出コメント: {v['comment']}")
-                # プレビュー表示用（インラインURL: download_filename=False, expires_in=3600）
-                preview_v_url = get_signed_file_url(current_user, p["id"], v["file_path"], download_filename=False, expires_in=3600)
-                if preview_v_url and v.get("file_path", "").lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".webp", ".jfif")):
-                    st.image(preview_v_url, width=300)
+                if v.get("file_path"):
+                    # プレビュー表示用（インラインURL: download_filename=False, expires_in=3600）
+                    preview_v_url = get_signed_file_url(current_user, p["id"], v["file_path"], download_filename=False, expires_in=3600)
+                    if preview_v_url and v.get("file_path", "").lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".webp", ".jfif")):
+                        st.image(preview_v_url, width=300)
 
-                # ダウンロード用（オンデマンド再発行付き）
-                render_download_link(
-                    current_user=current_user,
-                    project_id=p["id"],
-                    storage_path=v["file_path"],
-                    original_name=v["original_name"],
-                    key=f"version_{v['id']}_{v['version_number']}",
-                    prefix="📥"
-                )
+                    # ダウンロード用（オンデマンド再発行付き）
+                    render_download_link(
+                        current_user=current_user,
+                        project_id=p["id"],
+                        storage_path=v["file_path"],
+                        original_name=v["original_name"],
+                        key=f"version_{v['id']}_{v['version_number']}",
+                        prefix="📥"
+                    )
+                else:
+                    st.caption("📄 添付ファイルなし（納品完了処理のみ）")
                 st.divider()
         else:
             st.caption("提出された制作物はまだありません。")
