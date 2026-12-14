@@ -217,6 +217,9 @@ def get_signed_file_url(user: dict, project_id: int, storage_path: str, download
       - None の場合は DB（project_attachments / project_versions / post_attachments）に記録された original_name を自動取得して使用。
       - False が渡された場合はインラインプレビュー用（options なし）として発行。
     """
+    if not storage_path or not isinstance(storage_path, str) or not storage_path.strip():
+        return None
+
     if not can_access_project(user, project_id, cur=cur):
         st.error("この案件へのアクセス権限がありません。")
         return None
